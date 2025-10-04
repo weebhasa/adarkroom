@@ -195,38 +195,150 @@ export default class GameEngine {
      Events subsystem (simplified)
      -----------------------------*/
   _loadDefaultEvents() {
-    // Minimal set of events inspired by original files. These are data-driven and call State changes.
+    // Simplified, standalone events adapted from script/events/*.js
     const Engine = this;
 
-    // Global example: The Thief
-    this.Events.push({
+    const push = (ev) => this.Events.push(ev);
+
+    // Global events
+    push({
       scope: 'Global',
       title: 'The Thief',
-      isAvailable: function() { return (Engine.activeModule === 'Room' || Engine.activeModule === 'Outside') && Engine.get('game.thieves') == 1; },
+      isAvailable() { return (Engine.activeModule === 'Room' || Engine.activeModule === 'Outside') && Engine.get('game.thieves') == 1; },
       scenes: {
         start: {
-          text: ['a thief is caught'],
-          onLoad: function() { /* placeholder */ },
-          buttons: { kill: { text: 'hang', onChoose: function() { Engine.add('stores.wood', 50); } }, spare: { text: 'spare', onChoose: function() { Engine.add('stores.scales', 5); } } }
+          text: ['the villagers haul a filthy man out of the store room.'],
+          onLoad() {},
+          buttons: {
+            kill: { text: 'hang', onChoose() { Engine.add('stores.wood', 100); } },
+            spare: { text: 'spare', onChoose() { Engine.add('stores.scales', 10); } }
+          }
         }
       }
     });
 
-    // Room example: Noises
-    this.Events.push({
+    // Room events (simplified)
+    push({
       scope: 'Room',
-      title: 'Noises',
-      isAvailable: function() { return Engine.activeModule === 'Room' && Engine.get('stores.wood'); },
-      scenes: { start: { text: ['through the walls, shuffling noises can be heard.'], buttons: { investigate: { text: 'investigate', onChoose: function() { Engine.add('stores.wood', 100); } }, ignore: { text: 'ignore' } } } }
+      title: 'The Nomad',
+      isAvailable() { return Engine.activeModule === 'Room'; },
+      scenes: {
+        start: {
+          text: ['a nomad shuffles into view.'],
+          buttons: {
+            buyScales: { text: 'buy scales', onChoose() { if (Engine.get('stores.fur', true) >= 100) { Engine.add('stores.fur', -100); Engine.add('stores.scales', 1); } } },
+            buyTeeth: { text: 'buy teeth', onChoose() { if (Engine.get('stores.fur', true) >= 200) { Engine.add('stores.fur', -200); Engine.add('stores.teeth', 1); } } },
+            buyBait: { text: 'buy bait', onChoose() { if (Engine.get('stores.fur', true) >= 5) { Engine.add('stores.fur', -5); Engine.add('stores.bait', 1); } } },
+            goodbye: { text: 'leave' }
+          }
+        }
+      }
     });
 
-    // Outside simple gather event
-    this.Events.push({
-      scope: 'Outside',
-      title: 'Forage',
-      isAvailable: function() { return Engine.activeModule === 'Outside'; },
-      scenes: { start: { text: ['you forage outside.'], onLoad: function() { Engine.add('stores.wood', 20); } } }
+    push({
+      scope: 'Room',
+      title: 'Noises Inside',
+      isAvailable() { return Engine.activeModule === 'Room' && Engine.get('stores.wood', true) > 0; },
+      scenes: {
+        start: {
+          text: ['scratching noises can be heard from the store room.'],
+          buttons: {
+            investigate: { text: 'investigate', onChoose() { Engine.add('stores.wood', -Math.max(1, Math.floor(Engine.get('stores.wood', true) * 0.1))); Engine.add('stores.scales', 1); } },
+            ignore: { text: 'ignore' }
+          }
+        }
+      }
     });
+
+    push({
+      scope: 'Room',
+      title: 'Mysterious Wanderer',
+      isAvailable() { return Engine.activeModule === 'Room'; },
+      scenes: {
+        start: {
+          text: ['a wanderer arrives with an empty cart.'],
+          buttons: {
+            give100: { text: 'give 100', onChoose() { if (Engine.get('stores.wood', true) >= 100) { Engine.add('stores.wood', -100); Engine.add('stores.wood', 300); } } },
+            give500: { text: 'give 500', onChoose() { if (Engine.get('stores.wood', true) >= 500) { Engine.add('stores.wood', -500); Engine.add('stores.wood', 1500); } } },
+            deny: { text: 'deny' }
+          }
+        }
+      }
+    });
+
+    // Outside events (simplified)
+    push({
+      scope: 'Outside',
+      title: 'Ruined Trap',
+      isAvailable() { return Engine.activeModule === 'Outside' && (Engine.get('game.buildings.trap', true) > 0); },
+      scenes: {
+        start: {
+          text: ['some of the traps have been torn apart.'],
+          onLoad() { const n = Math.max(1, Math.floor(Math.random() * (Engine.get('game.buildings.trap', true) || 1))); Engine.add('game.buildings.trap', -n); },
+          buttons: { track: { text: 'track' }, ignore: { text: 'ignore' } }
+        }
+      }
+    });
+
+    push({
+      scope: 'Outside',
+      title: 'Beast Attack',
+      isAvailable() { return Engine.activeModule === 'Outside' && Engine.get('game.population', true) > 0; },
+      scenes: {
+        start: {
+          text: ['a pack of snarling beasts pours out of the trees.'],
+          onLoad() { const numKilled = Math.floor(Math.random() * 10) + 1; Engine.add('game.population', -numKilled); Engine.add('stores.fur', 50); },
+          buttons: { end: { text: 'go home' } }
+        }
+      }
+    });
+
+    // Encounters simplified: a handful of encounter events that reward loot
+    const encounters = [
+      { title: 'Snarling Beast', condition: () => true, reward: { fur: 3, meat: 2 } },
+      { title: 'Gaunt Man', condition: () => true, reward: { cloth: 2, teeth: 1 } },
+      { title: 'Strange Bird', condition: () => true, reward: { scales: 2, meat: 1 } }
+    ];
+    encounters.forEach((c) => {
+      push({
+        scope: 'Outside',
+        title: c.title,
+        isAvailable() { return Engine.activeModule === 'Outside'; },
+        scenes: {
+          start: {
+            text: ['you encounter: ' + c.title],
+            onLoad() { for (const k in c.reward) Engine.add('stores.'+k, c.reward[k]); },
+            buttons: { leave: { text: 'leave' } }
+          }
+        }
+      });
+    });
+
+    // Setpieces / special locations simplified
+    push({
+      scope: 'Global',
+      title: 'Outpost',
+      isAvailable() { return true; },
+      scenes: { start: { text: ['a safe place in the wilds.'], onLoad() { Engine.add('stores.cured_meat', 5); }, buttons: { leave: { text: 'leave' } } } }
+    });
+
+    // Marketing / small events
+    push({
+      scope: 'Global',
+      title: 'Penrose Promo',
+      isAvailable() { return !Engine.get('marketing.penrose'); },
+      scenes: { start: { text: ['a strange thrumming, pounding and crashing.'], buttons: { givein: { text: 'give in', onChoose() { Engine.set('marketing.penrose', true); } }, ignore: { text: 'ignore' } } } }
+    });
+
+    // Simple hut fire / sickness events adapted from Outside
+    push({
+      scope: 'Outside',
+      title: 'Hut Fire',
+      isAvailable() { return Engine.activeModule === 'Outside' && (Engine.get('game.buildings.hut', true) > 0) && (Engine.get('game.population', true) > 50); },
+      scenes: { start: { text: ['a fire rampages through one of the huts.'], onLoad() { Engine.add('game.buildings.hut', -1); const p = Math.max(1, Math.floor(Math.random()*5)); Engine.add('game.population', -p); }, buttons: { mourn: { text: 'mourn' } } } }
+    });
+
+    // Keep list manageable — more events can be added as needed.
   }
 
   listAvailableEvents(scope) {
